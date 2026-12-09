@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Таймер озвучки HR Pro</title>
+<meta name="claude:search" content="Телепромптер-таймер для озвучки демо-видео HR Pro. Слева идёт беззвучная запись экрана, справа крупно показан английский текст и сигнал ГОВОРИ или МОЛЧИ с обратным отсчётом. Перед стартом звучат три бипа, есть пауза и перезапуск. Работает на компьютере и на телефоне.">
+<style>
+/* VOICE: calm teleprompter, nothing distracting
+   IDEA: a studio cue light next to the picture
+   PICTURE: the screen recording itself
+   COLOUR and TYPE: near-black, green talk light, amber pause; Segoe/system
+   LAYOUT: video left + prompter right; on phones video top, prompter below */
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; background: #111; color: #eee; font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; overflow: hidden; }
+#wrap { display: flex; height: 100%; }
+#left { flex: 1.45; display: flex; align-items: center; justify-content: center; background: #000; }
+#left video { width: 100%; max-height: 100%; display: block; }
+#right { flex: 1; padding: 22px 26px; display: flex; flex-direction: column; gap: 14px; border-left: 2px solid #333; overflow-y: auto; }
+#time { font-size: 56px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#mode { font-size: 50px; font-weight: 900; padding: 10px 18px; border-radius: 14px; text-align: center; }
+.talk { background: #18a048; color: #fff; }
+.quiet { background: #3a3a3a; color: #bbb; }
+#mode.paused { background: #c98a12; color: #fff; }
+#left-sec { font-size: 22px; color: #aaa; min-height: 1.2em; }
+#say { font-size: 30px; line-height: 1.38; font-weight: 600; }
+#screen { font-size: 18px; color: #d9b44a; min-height: 1.2em; }
+#next { font-size: 19px; color: #8f8f8f; line-height: 1.4; margin-top: auto; }
+#pre { position: fixed; inset: 0; background: rgba(10,10,10,.97); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 20px; text-align: center; }
+#pre .big { font-size: 140px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; }
+#pre .hint { font-size: 22px; color: #bbb; line-height: 1.5; max-width: 900px; }
+button { font: inherit; border: 0; border-radius: 12px; cursor: pointer; min-height: 44px; }
+button:focus-visible { outline: 3px solid #8fd3ff; outline-offset: 2px; }
+#now { background: #18a048; color: #fff; font-size: 30px; font-weight: 700; padding: 18px 40px; }
+#btns { display: flex; gap: 12px; flex-wrap: wrap; }
+#again { background: #333; color: #ddd; font-size: 18px; padding: 10px 18px; }
+#pause { background: #c98a12; color: #fff; font-size: 24px; font-weight: 700; padding: 12px 28px; }
+@media (max-width: 820px), (orientation: portrait) {
+  #wrap { flex-direction: column; }
+  #left { flex: none; }
+  #left video { max-height: 38vh; width: auto; max-width: 100%; }
+  #right { border-left: 0; border-top: 2px solid #333; padding: 14px 16px; gap: 10px; }
+  #time { font-size: 30px; }
+  #mode { font-size: 34px; padding: 8px 12px; }
+  #left-sec { font-size: 17px; }
+  #say { font-size: 24px; }
+  #screen { font-size: 15px; }
+  #next { font-size: 15px; }
+  #pre .big { font-size: 96px; }
+  #pre .hint { font-size: 18px; }
+  #now { font-size: 24px; padding: 14px 30px; }
+  #pause { font-size: 20px; padding: 10px 20px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #time { font-size: 28px; } #mode { font-size: 30px; padding: 6px 10px; }
+  #say { font-size: 20px; } #next { font-size: 14px; } #left-sec, #screen { font-size: 14px; }
+  #right { padding: 10px 14px; gap: 6px; }
+}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="left"><video id="v" src="video.mp4" preload="auto" muted playsinline webkit-playsinline></video></div>
+  <div id="right">
+    <div id="time">0:00</div>
+    <div id="mode" class="quiet">ЖДИ</div>
+    <div id="left-sec"></div>
+    <div id="screen"></div>
+    <div id="say"></div>
+    <div id="next"></div>
+    <div id="btns">
+      <button id="pause" type="button">⏸ Пауза</button>
+      <button id="again" type="button">Начать заново</button>
+    </div>
+  </div>
+</div>
+<div id="pre">
+  <div class="hint">До старта осталось:</div>
+  <div class="big" id="pretime">10:00</div>
+  <div class="hint">Включи запись на телефонах до старта. Перед стартом будет 3 бипа (пи-пи-пи), потом пойдёт видео.<br>Когда горит зелёное <b>ГОВОРИ</b>, читай текст. Когда серое <b>МОЛЧИ</b>, молчи.</div>
+  <button id="now" type="button">Начать сейчас</button>
+</div>
+<script>
+{
+const S = [
+  [0,   13,  "talk",  "Дашборд", "Hi! This is HR Pro. It is my second HR system in PromptLab. I looked at three HR apps, Workable, Lattice and HiBob, and I put their best ideas in one new workspace."],
+  [13,  27,  "talk",  "Дашборд листается", "This is the dashboard. Here we can see candidates by stage, people in each team, how happy each team is, our goals, and the cost of our computers."],
+  [27,  29,  "quiet", "", ""],
+  [29,  40,  "talk",  "Меню слева", "On the left there are ten parts: employees, jobs, candidates, interviews, offers, goals, one-on-ones, 360 reviews, surveys and equipment."],
+  [40,  52,  "talk",  "Список сотрудников", "This is the list of employees, like in HiBob. For each person we have the job, the team, the city, the start date and the manager. The manager is also an employee."],
+  [52,  56,  "quiet", "", ""],
+  [56,  72,  "talk",  "Карточка Bekzod Aliyev", "This is Bekzod's page. On the right we can see everything about him: the interviews he did, his goals, his one-on-one meetings, his reviews, and his laptop and monitor. Everything is in one place."],
+  [72,  75,  "quiet", "", ""],
+  [75,  85,  "talk",  "Вакансии", "Now hiring, like in Workable. These are our open jobs. Each job has a manager, a salary and a status."],
+  [85,  100, "talk",  "Воронка кандидатов", "This is the hiring board. Each card is a candidate for a job. The columns show each step, from new candidates to the job offer."],
+  [100, 102, "quiet", "", ""],
+  [102, 113, "talk",  "Кандидат Otabek", "Otabek's page shows his three interviews with scores, and his job offer. We can see his full hiring story."],
+  [113, 126, "talk",  "Цели (доска)", "Next, goals, like in Lattice. The goals are on a board: on track, at risk, off track and done. Each goal has an owner and a progress number."],
+  [126, 134, "talk",  "One-on-ones", "Here are one-on-one meetings. A manager and a worker talk, and we save the main points and the next steps."],
+  [134, 142, "talk",  "360 reviews", "These are 360 reviews. The manager, the team and the person give feedback: what is good and what to improve."],
+  [142, 150, "talk",  "Pulse surveys", "These are short surveys, like in HiBob. People say how happy they are at work, from zero to ten."],
+  [150, 158, "talk",  "Equipment", "And equipment: who has which laptop or phone, and how much it costs."],
+  [158, 175, "talk",  "Workflow", "Now automation. This workflow watches the candidates. When a candidate gets the stage Hired, it makes an onboarding task with his name. Nobody needs to do it by hand."],
+  [175, 180, "quiet", "Мышка в workflow", ""],
+  [180, 194, "talk",  "Otabek → Hired", "Let's try it. I open Otabek, I change his stage to Hired, and that's all."],
+  [194, 196, "quiet", "", ""],
+  [196, 204, "talk",  "Задачи", "Now I open Tasks. The onboarding task for Otabek is already here. The workflow made it."],
+  [204, 220, "talk",  "Дашборд, финал", "So, in one workspace we have people, hiring, goals, surveys and equipment, and they are all connected. Anyone can change it, without a programmer. Thank you for watching!"],
+  [220, 999, "quiet", "Конец видео", ""],
+];
+const TOTAL = 223;
+const v = document.getElementById("v"), $ = (id) => document.getElementById(id);
+let userPaused = false, started = false;
+const fmt = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+let ac = null;
+function beep(f, ms) {
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.value = .25; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + ms / 1000);
+  } catch (e) {}
+}
+function render() {
+  const t = v.currentTime || 0; let i = S.findIndex((s) => t >= s[0] && t < s[1]); if (i < 0) i = S.length - 1;
+  const s = S[i]; const n = S.slice(i + 1).find((x) => x[2] === "talk");
+  $("time").textContent = fmt(t) + " / " + fmt(TOTAL);
+  $("mode").textContent = v.ended ? "ГОТОВО" : (userPaused ? "ПАУЗА" : (v.paused && t === 0 ? "ЖДИ" : (s[2] === "talk" ? "ГОВОРИ" : "МОЛЧИ")));
+  $("mode").className = userPaused ? "paused" : (s[2] === "talk" && !v.paused ? "talk" : "quiet");
+  $("pause").textContent = userPaused ? "▶ Продолжить" : "⏸ Пауза";
+  $("pause").style.visibility = started && !v.ended ? "visible" : "hidden";
+  $("left-sec").textContent = v.paused ? "" : (s[2] === "talk" ? "ещё " : "молчи ещё ") + Math.max(0, Math.ceil(Math.min(s[1], TOTAL) - t)) + " сек";
+  $("screen").textContent = s[3] ? "На экране: " + s[3] : "";
+  $("say").textContent = v.ended ? "Всё! Останови запись на телефонах и скинь файлы на компьютер." : (s[2] === "talk" ? s[4] : "");
+  $("next").textContent = n && !v.ended ? "Дальше (с " + fmt(n[0]) + "): " + n[4] : "";
+}
+(function loop() { render(); requestAnimationFrame(loop); })();
+
+let left = 600, timer = null;
+function showPre() { $("pretime").textContent = fmt(left); }
+async function go() {
+  clearInterval(timer); $("now").disabled = true;
+  for (const n of [3, 2, 1]) { $("pretime").textContent = n; beep(880, 180); await new Promise((r) => setTimeout(r, 1000)); }
+  $("pre").style.display = "none"; v.currentTime = 0; userPaused = false; started = true;
+  try { await v.play(); } catch (e) { userPaused = true; }
+}
+function togglePause() {
+  if (!started || v.ended) return;
+  if (userPaused) { userPaused = false; v.play().catch(() => { userPaused = true; }); } else { userPaused = true; v.pause(); }
+}
+$("pause").onclick = togglePause;
+document.addEventListener("keydown", (e) => { if (e.code === "Space") { e.preventDefault(); togglePause(); } });
+function arm() {
+  left = 600; $("pre").style.display = "flex"; $("now").disabled = false; showPre();
+  timer = setInterval(() => { left--; showPre(); if (left <= 3) go(); }, 1000);
+}
+$("now").onclick = () => { beep(660, 60); go(); };
+$("again").onclick = () => { v.pause(); v.currentTime = 0; userPaused = false; started = false; clearInterval(timer); arm(); };
+arm();
+}
+</script>
+</body>
+</html>
